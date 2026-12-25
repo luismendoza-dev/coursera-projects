@@ -6,9 +6,9 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.5
+#       jupytext_version: 1.19.8
 #   kernelspec:
-#     display_name: tensorflow
+#     display_name: applied-data-science
 #     language: python
 #     name: python3
 # ---
@@ -17,38 +17,45 @@
 # # Poisonous Mushrooms
 
 # %% [markdown]
-# <a target="_blank" href="https://colab.research.google.com/github/LuisAngelMendozaVelasco/luisangelmendozavelasco.github.io/blob/master/_portfolio/Applied_Data_Science_with_Python_Specialization/portfolio-2.ipynb"><img src="https://www.tensorflow.org/images/colab_logo_32px.png"/>Run in Google Colab</a>
+# <a target="_blank" href="https://colab.research.google.com/github/luismendoza-dev/coursera-projects/blob/main/applied-data-science-python/project-2.ipynb"><img src="https://www.tensorflow.org/images/colab_logo_32px.png"/>Run in Google Colab</a>
 
 # %% [markdown]
-# **Objective**: Train a Support Vector Machine (SVM) model to predict whether or not a mushroom is poisonous.
+# ---
+#
+# _Based on an [exercise](https://github.com/luismendoza-dev/applied-data-science-python/blob/main/Applied_Machine_Learning_in_Python/Week2/Labs/Assignment%202.ipynb) from the [Applied Data Science with Python Specialization](https://www.coursera.org/specializations/data-science-python) offered by the **University of Michigan**._
+#
+# ---
+
+# %% [markdown]
+# **Objective**: Train a SVM classifier to detect poisonous mushrooms.
+
+# %% [markdown]
+# A [support vector machine (SVM)](https://en.wikipedia.org/wiki/Support_vector_machine) is a supervised machine learning algorithm that classifies data by finding an optimal line or hyperplane that maximizes the distance between each class in an N-dimensional space.
 
 # %% [markdown]
 # ## Import libaries
 
 # %%
-import pandas as pd
-import numpy as np
-import matplotlib.pyplot as plt
 from sklearn.model_selection import train_test_split, GridSearchCV
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.svm import SVC
 from sklearn.metrics import classification_report, ConfusionMatrixDisplay
+import kagglehub
+from kagglehub import KaggleDatasetAdapter
+import pandas as pd
+import matplotlib.pyplot as plt
 import seaborn as sns
 sns.set_style('whitegrid')
 
 # %% [markdown]
 # ## Load the dataset
 
+# %% [markdown]
+# The [UCI Mushroom Dataset](http://archive.ics.uci.edu/dataset/73/mushroom) includes descriptions of hypothetical samples corresponding to 23 species of gilled mushrooms. Each species is identified as definitely edible or definitely poisonous.
+
 # %%
-file_url = 'https://raw.githubusercontent.com/LuisAngelMendozaVelasco/Applied_Data_Science_with_Python_Specialization/main/Applied_Machine_Learning_in_Python/Week2/Labs/data/mushrooms.csv'
-df = pd.read_csv(file_url)
+df = kagglehub.dataset_load(KaggleDatasetAdapter.PANDAS, "uciml/mushroom-classification/versions/1", "mushrooms.csv")
 df.head()
-
-# %% [markdown]
-# ## Understand the dataset
-
-# %% [markdown]
-# The [UCI Mushroom Data Set](http://archive.ics.uci.edu/dataset/73/mushroom) includes descriptions of samples corresponding to 23 species of gilled mushrooms. Each species is identified as definitely edible or definitely poisonous.
 
 # %% [markdown]
 # |       Variable Name      |                                             Description                                             |
@@ -81,13 +88,15 @@ df.head()
 df.info()
 
 # %% [markdown]
-# ## Visualize some features of the dataset
+# ## Visualize the dataset
 
 # %%
 column_index = [3, 4, 5, 9, 14, 15, 17, 19, 20, 21, 22]
 number_features = len(column_index)
-grid_rows = int(np.ceil(number_features / 3))
-fig, axs = plt.subplots(grid_rows, 3, figsize=(15, 5 * grid_rows))
+grid_columns = 3
+grid_rows = -(-number_features // grid_columns) # ceiling division
+fig, axs = plt.subplots(grid_rows, grid_columns, figsize=(15, 5 * grid_rows))
+plt.suptitle("DATASET COUNTS")
 
 for ax, feature in zip(axs.flatten(), df.columns[column_index]):
     sns.countplot(data=df, x=feature, hue="class", ax=ax)
@@ -97,7 +106,7 @@ for ax, feature in zip(axs.flatten(), df.columns[column_index]):
 for ax in axs.flatten()[number_features:]:
     ax.axis("off")
 
-plt.tight_layout()
+plt.tight_layout(rect=[0, 0, 1, 0.99])
 plt.show()
 
 # %% [markdown]
@@ -105,7 +114,8 @@ plt.show()
 
 # %%
 target_feature = df.columns[0]
-labels, sizes = np.unique(df[target_feature], return_counts=True)
+target_values = df[target_feature]
+labels, sizes = sorted(target_values.unique()), target_values.value_counts().sort_index()
 
 fig, ax = plt.subplots()
 ax.pie(sizes, textprops={'color': "w", 'fontsize': '12'}, autopct=lambda pct: "{:.2f}%\n({:d})".format(pct, round(pct/100 * sum(sizes))))
@@ -116,23 +126,29 @@ plt.show()
 # %% [markdown]
 # ## Preprocess the dataset
 
+# %% [markdown]
+# Convert the categorical variables into indicator variables.
+
 # %%
-preprocessed_df = pd.get_dummies(df, drop_first=True)
-preprocessed_df.head()
+df_preprocessed = pd.get_dummies(df, drop_first=True)
+df_preprocessed.head()
 
 # %% [markdown]
-# ## Split the dataset into train and test subsets
+# ## Split the dataset into training and test subsets
 
 # %%
-X = preprocessed_df.drop("class_p", axis=1)
-y = preprocessed_df["class_p"]
+X = df_preprocessed.drop("class_p", axis=1)
+y = df_preprocessed["class_p"]
 X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
 
 print("X_train shape:", X_train.shape)
 print("X_test shape:", X_test.shape)
 
 # %% [markdown]
-# ## Get the most important features
+# ## Train the model
+
+# %% [markdown]
+# Get the most important features.
 
 # %%
 decision_tree_classifier = DecisionTreeClassifier(random_state=0).fit(X_train, y_train)
@@ -141,13 +157,10 @@ most_important_features = pd.DataFrame(data={"Feature": X_train.columns, "Gini_i
 most_important_features
 
 # %% [markdown]
-# ## Find the optimal regularization parameter value for a SVM model
-
-# %% [markdown]
-# A [SVM model](https://en.wikipedia.org/wiki/Support_vector_machine) aims to find the best possible line, or hyperplane, that separates data points into different classes by maximizing the margin between the closest points of each category, known as support vectors. SVMs are particularly effective in high-dimensional spaces and can handle both linearly separable and non-linearly separable datasets through the use of kernel functions, which transform data into higher-dimensional space where it is easier to find a boundary.
+# Find the optimal regularization parameter value for the model.
 
 # %%
-C = np.logspace(-2, 2, 5)
+C = [10**i for i in range(-2, 3)]
 parameters = {'C': C}
 
 svc = SVC()
@@ -164,12 +177,12 @@ plt.xscale("log")
 plt.show()
 
 # %% [markdown]
-# ## Evaluate the best SVM model
+# ## Evaluate the model
 
 # %%
 y_pred = clf.best_estimator_.predict(X_test[most_important_features["Feature"]])
 print(classification_report(y_test, y_pred, digits=4))
 
-ConfusionMatrixDisplay.from_predictions(y_test, y_pred, display_labels=["False (edible)", "True (poisonous)"])
+ConfusionMatrixDisplay.from_predictions(y_test, y_pred, display_labels=["edible", "poisonous"])
 plt.grid(False)
 plt.show()
