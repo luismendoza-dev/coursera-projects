@@ -1,0 +1,121 @@
+# Name shown in the GitHub Actions tab
+name: Publish Jupyter Notebooks to GitHub Pages
+
+# When this workflow runs
+on:
+  push:
+    branches: [main]      # Run on every push to main
+  workflow_dispatch:      # Also allow manual runs from the Actions tab
+
+# Permissions for the temporary token GitHub gives this workflow
+permissions:
+  contents: read          # Read the repository
+  pages: write            # Publish to GitHub Pages
+  id-token: write         # Needed by the deploy action to verify the deployment
+
+# Make sure only one Pages deployment runs at a time
+concurrency:
+  group: pages
+  cancel-in-progress: false   # Let a running deployment finish instead of cancelling it
+
+jobs:
+  # ---------------------------------------------------------------
+  # JOB 1: Build the site (copy files and convert notebooks)
+  # ---------------------------------------------------------------
+  build:
+    runs-on: ubuntu-latest    # Use a fresh Linux virtual machine
+    timeout-minutes: 10       # Stop the job if it takes longer than this
+
+    steps:
+      # Download the repository's code into the virtual machine
+      - name: Check out repository
+        uses: actions/checkout@v7   # Check Marketplace for the latest major version
+
+      # Install the requested Python version
+      - name: Set up Python
+        uses: actions/setup-python@v7   # Check Marketplace for the latest major version
+        with:
+          python-version: '3.14'
+
+      # Install nbconvert, the tool that turns .ipynb files into HTML
+      # (no Jupyter kernel or project dependencies are needed, since outputs are already saved)
+      - name: Install nbconvert
+        run: pip install nbconvert
+
+      # Assemble the final website in the _site folder
+      - name: Build the site
+        shell: bash
+        run: |
+          # Stop at the first error, treat unset variables as errors,
+          # and fail pipelines if any command in them fails
+          set -euo pipefail
+
+          # globstar: lets ** match folders at any depth
+          # nullglob: a pattern with no matches expands to nothing instead of itself
+          shopt -s globstar nullglob
+
+          # Create the output folder
+          mkdir -p _site
+
+          # 1. Copy the static website files into _site
+          #    -a keeps file structure and attributes
+          #    --exclude skips the repo internals, the output folder, and the notebooks
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='_site/' \
+            --exclude='*.ipynb' \
+            ./ _site/
+
+          # 2. Convert every notebook under coursera-projects/ to HTML
+          count=0
+          for nb in coursera-projects/**/*.ipynb; do
+            # Work out the matching folder inside _site
+            # e.g. coursera-projects/applied-data-science-python/project-1.ipynb -> _site/coursera-projects/applied-data-science-python
+            out_dir="_site/$(dirname "$nb")"
+            mkdir -p "$out_dir"
+
+            # Convert the notebook to HTML and save it in out_dir
+            jupyter nbconvert --to html --output-dir "$out_dir" "$nb"
+
+            count=$((count + 1))
+          done
+
+          # 3. Fail the job if no notebooks were found (catches wrong paths)
+          if [ "$count" -eq 0 ]; then
+            echo "No notebooks found under coursera-projects/" >&2
+            exit 1
+          fi
+          echo "Converted $count notebook(s)"
+
+          # 4. Empty marker file that tells GitHub Pages not to run Jekyll
+          touch _site/.nojekyll
+
+      # Prepare the repository's Pages settings for deployment
+      - name: Set up Pages
+        uses: actions/configure-pages@v6   # Check Marketplace for the latest major version
+
+      # Package the _site folder so the deploy job can use it
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5   # Check Marketplace for the latest major version
+        with:
+          path: _site                            # The folder to publish
+
+  # ---------------------------------------------------------------
+  # JOB 2: Publish the artifact to GitHub Pages
+  # ---------------------------------------------------------------
+  deploy:
+    needs: build              # Only run after the build job succeeds
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Mark this as a GitHub Pages deployment and show the live URL in the UI
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      # Publish the uploaded artifact and expose the site URL as an output
+      - name: Deploy to GitHub Pages
+        id: deployment        # Lets the environment URL read this step's output
+        uses: actions/deploy-pages@v5   # Check Marketplace for the latest major version
