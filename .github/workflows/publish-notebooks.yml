@@ -69,9 +69,8 @@ jobs:
 
           # 2. Convert every notebook under coursera-projects/ to HTML
           count=0
-          for nb in coursera-projects/**/*.ipynb; do
+          for nb in **/*.ipynb; do
             # Work out the matching folder inside _site
-            # e.g. coursera-projects/applied-data-science-python/project-1.ipynb -> _site/coursera-projects/applied-data-science-python
             out_dir="_site/$(dirname "$nb")"
             mkdir -p "$out_dir"
 
