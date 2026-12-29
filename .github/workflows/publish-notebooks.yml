@@ -23,7 +23,7 @@ jobs:
   # JOB 1: Build the site (copy files and convert notebooks)
   # ---------------------------------------------------------------
   build:
-    runs-on: ubuntu-latest    # Use a fresh Linux virtual machine
+    runs-on: ubuntu-26.04     # Use a fresh Linux virtual machine
     timeout-minutes: 10       # Stop the job if it takes longer than this
 
     steps:
