@@ -120,7 +120,7 @@ df_schools.to_sql("CHICAGO_PUBLIC_SCHOOLS", con, if_exists='replace', index=Fals
 df_crime.to_sql("CHICAGO_CRIME_DATA", con, if_exists='replace', index=False, method="multi");
 
 # %% [markdown]
-# ## Analysis
+# ## Exploratory Data Analysis
 
 # %% [markdown]
 # ### Visualize the location of public schools and the places where crimes occurred
